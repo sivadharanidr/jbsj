@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgroSmart AI Dashboard</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #00c853;
+      --bg: #050505;
+      --card: #121212;
+      --border: rgba(255,255,255,0.1);
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Poppins', sans-serif;
+      background: var(--bg);
+      color: white;
+    }
+
+    .taskbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 15px 25px;
+      background: #000;
+      border-bottom: 1px solid #333;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .content {
+      padding: 25px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      padding: 20px;
+      border-radius: 15px;
+      border-left: 4px solid var(--primary);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Chatbot Styles */
+    .chatbot {
+      position: fixed;
+      bottom: 90px;
+      right: 20px;
+      width: 350px;
+      height: 500px;
+      background: #0a0a0a;
+      border: 1px solid #333;
+      border-radius: 15px;
+      display: none;
+      flex-direction: column;
+      z-index: 2000;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+      overflow: hidden;
+    }
+
+    .chatbot.active {
+      display: flex;
+    }
+
+    .chat-header {
+      background: var(--primary);
+      color: #000;
+      padding: 15px;
+      font-weight: bold;
+      border-radius: 15px 15px 0 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .chat-body {
+      flex: 1;
+      padding: 15px;
+      overflow-y: auto;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      scroll-behavior: smooth;
+      background: #050505;
+    }
+
+    .chat-footer {
+      padding: 12px;
+      display: flex;
+      gap: 8px;
+      border-top: 1px solid #222;
+      background: #111;
+    }
+
+    .chat-input {
+      flex: 1;
+      background: #222;
+      border: 1px solid #444;
+      color: white;
+      padding: 10px;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    .chat-trigger {
+      position: fixed;
+      bottom: 25px;
+      right: 25px;
+      width: 60px;
+      height: 60px;
+      background: var(--primary);
+      border-radius: 50%;
+      border: none;
+      font-size: 28px;
+      cursor: pointer;
+      box-shadow: 0 5px 15px rgba(0,200,83,0.3);
+      transition: 0.3s;
+      z-index: 3000;
+    }
+
+    .chat-trigger:hover {
+      transform: scale(1.1);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px;
+    }
+
+    .online {
+      background: var(--primary);
+      box-shadow: 0 0 8px var(--primary);
+    }
+
+    .offline {
+      background: #ff5252;
+      box-shadow: 0 0 8px #ff5252;
+    }
+
+    .bot-msg {
+      margin: 12px 0;
+      padding: 12px;
+      background: #111;
+      border: 1px solid #222;
+      border-radius: 10px;
+    }
+
+    .user-msg {
+      margin: 12px 0;
+      padding: 12px;
+      background: rgba(0,200,83,0.15);
+      border: 1px solid rgba(0,200,83,0.3);
+      border-radius: 10px;
+      text-align: right;
+      color: var(--primary);
+      font-weight: 500;
+    }
+
+    .typing {
+      color: #aaa;
+      font-size: 0.85rem;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="taskbar">
+    <h2 style="margin:0;">AGRO<span style="color:var(--primary)">SMART</span></h2>
+    <div>
+      <span id="dot" class="status-dot offline"></span>
+      <span id="statusTxt" style="font-size:0.8rem; color:#888;">AI DISCONNECTED</span>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="grid">
+      <div class="stat-card">
+        <h3>Soil Moisture</h3>
+        <div style="font-size: 2.5rem; font-weight:bold;">42%</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Field Temp</h3>
+        <div style="font-size: 2.5rem; font-weight:bold;">29°C</div>
+      </div>
+    </div>
+
+    <div class="stat-card" style="margin-top:20px;">
+      <canvas id="soilChart" height="120"></canvas>
+    </div>
+  </div>
+
+  <!-- CHATBOT -->
+  <div class="chatbot" id="bot">
+    <div class="chat-header">
+      <span>🤖 AgroBot Expert</span>
+      <span onclick="toggleBot()" style="cursor:pointer">✕</span>
+    </div>
+
+    <div class="chat-body" id="chatBody">
+      <div class="bot-msg"><b>AgroBot:</b> Initializing AI...</div>
+    </div>
+
+    <div class="chat-footer">
+      <input type="text" id="chatInput" class="chat-input"
+        placeholder="Ask about crops or soil..."
+        onkeydown="if(event.key==='Enter') sendChat()">
+
+      <button onclick="sendChat()"
+        style="background:var(--primary); border:none; padding:10px 15px; border-radius:8px; cursor:pointer; font-weight:bold;">
+        SEND
+      </button>
+    </div>
+  </div>
+
+  <button class="chat-trigger" onclick="toggleBot()">💬</button>
+
+  <script>
+    // ===============================
+    // GEMINI API CONFIG
+    // ===============================
+    const API_KEY = "AIzaSyAV1XpABkqe5oXKQvZcoNOVVkaKBikVk7E";
+
+    // WORKING ENDPOINT
+    const URL = `https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent?key=${API_KEY}`;
+
+    function toggleBot() {
+      document.getElementById("bot").classList.toggle("active");
+    }
+
+    // ===============================
+    // TEST CONNECTION
+    // ===============================
+    async function testAI() {
+      const body = document.getElementById("chatBody");
+
+      try {
+        const res = await fetch(URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: "Hello" }] }]
+          })
+        });
+
+        const data = await res.json();
+
+        if (res.ok && data.candidates) {
+          document.getElementById("dot").className = "status-dot online";
+          document.getElementById("statusTxt").innerText = "AI ONLINE";
+
+          body.innerHTML = `
+            <div class="bot-msg">
+              <b>AgroBot:</b> ✅ Connected successfully! Ask me anything about farming, crops, irrigation, soil health, pests, fertilizer, etc.
+            </div>
+          `;
+        } else {
+          throw new Error(JSON.stringify(data));
+        }
+
+      } catch (err) {
+        document.getElementById("dot").className = "status-dot offline";
+        document.getElementById("statusTxt").innerText = "AI DISCONNECTED";
+
+        body.innerHTML = `
+          <div class="bot-msg" style="color:#ff5252;">
+            <b>Connection Error:</b> AI cannot be reached.<br><br>
+            ✅ Use Live Server (do not open file:///)<br>
+            ✅ Check API key<br>
+            ✅ Enable Generative Language API<br><br>
+            <small>${err}</small>
+          </div>
+        `;
+      }
+    }
+
+    testAI();
+
+    // ===============================
+    // CHAT FUNCTION
+    // ===============================
+    async function sendChat() {
+      const input = document.getElementById("chatInput");
+      const body = document.getElementById("chatBody");
+      const msg = input.value.trim();
+
+      if (!msg) return;
+
+      // user msg
+      body.innerHTML += `<div class="user-msg"><b>You:</b> ${msg}</div>`;
+      input.value = "";
+      body.scrollTop = body.scrollHeight;
+
+      // typing indicator
+      const typingDiv = document.createElement("div");
+      typingDiv.className = "typing";
+      typingDiv.innerHTML = "AgroBot is typing...";
+      body.appendChild(typingDiv);
+      body.scrollTop = body.scrollHeight;
+
+      try {
+        const response = await fetch(URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{
+              parts: [{
+                text: `You are AgroBot, a professional agricultural expert.
+Answer in simple, clear way with bullet points and short suggestions.
+Question: ${msg}`
+              }]
+            }]
+          })
+        });
+
+        const data = await response.json();
+
+        typingDiv.remove();
+
+        if (data.candidates && data.candidates[0].content.parts[0].text) {
+          const aiMsg = data.candidates[0].content.parts[0].text;
+
+          body.innerHTML += `
+            <div class="bot-msg">
+              <b>AgroBot:</b> ${marked.parse(aiMsg)}
+            </div>
+          `;
+        } else {
+          body.innerHTML += `
+            <div class="bot-msg" style="color:orange;">
+              <b>AgroBot:</b> ⚠️ Empty response. Check quota or API key.
+            </div>
+          `;
+        }
+
+      } catch (err) {
+        typingDiv.remove();
+
+        body.innerHTML += `
+          <div class="bot-msg" style="color:#ff5252;">
+            <b>Error:</b> Request failed. Check Internet / API key.
+          </div>
+        `;
+      }
+
+      body.scrollTop = body.scrollHeight;
+    }
+
+    // ===============================
+    // CHART
+    // ===============================
+    new Chart(document.getElementById("soilChart"), {
+      type: "line",
+      data: {
+        labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        datasets: [{
+          label: "Moisture Level %",
+          data: [42, 40, 38, 45, 43, 41, 42],
+          borderColor: "#00c853",
+          backgroundColor: "rgba(0, 200, 83, 0.1)",
+          tension: 0.4,
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: {
+            labels: { color: "#fff" }
+          }
+        },
+        scales: {
+          y: {
+            grid: { color: "#222" },
+            ticks: { color: "#888" }
+          },
+          x: {
+            grid: { color: "#222" },
+            ticks: { color: "#888" }
+          }
+        }
+      }
+    });
+  </script>
+
+</body>
+</html>
